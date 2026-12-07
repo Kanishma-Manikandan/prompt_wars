@@ -93,6 +93,21 @@ class ServerAndCoverageTests(unittest.TestCase):
         handler_cls(big_sock, ("127.0.0.1", 50003), fake_server)
         self.assertIn("400 Bad Request", big_sock._wfile.getvalue().decode("utf-8"))
 
+    def test_vercel_entrypoint_serves_dashboard_and_health(self) -> None:
+        import importlib.util
+
+        entry = Path(__file__).resolve().parent.parent / "api" / "index.py"
+        spec = importlib.util.spec_from_file_location("vercel_index", entry)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        sock = _FakeSocket(b"GET / HTTP/1.1\r\nHost: vercel.app\r\n\r\n")
+        module.handler(sock, ("127.0.0.1", 50010), MagicMock())
+        raw = sock._wfile.getvalue().decode("utf-8")
+        self.assertIn("200 OK", raw)
+        self.assertIn("MedChain AI", raw)
+
     def test_create_server_uses_mocked_http_server_and_prints_demo_creds(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "s.json"

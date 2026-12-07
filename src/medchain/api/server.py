@@ -29,7 +29,8 @@ def create_handler_class(
         timeout = 10.0
 
         def setup(self) -> None:
-            self.request.settimeout(self.timeout)
+            if hasattr(self.request, "settimeout"):
+                self.request.settimeout(self.timeout)
             super().setup()
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002

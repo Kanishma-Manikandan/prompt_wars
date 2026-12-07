@@ -58,6 +58,9 @@ docker build -t medchain-ai .
 docker run --rm -p 8000:8000 medchain-ai
 ```
 
+### 3. Deploy to Vercel
+`vercel.json` and `api/index.py` provide zero-config Vercel Python deployment. Import the repository on Vercel and configure `MEDCHAIN_API_SECRET` (>= 32 chars) and `MEDCHAIN_OPERATOR_KEYS` in **Project Settings → Environment Variables**.
+
 ### 3. Accessible Terminal CLI
 ```bash
 PYTHONPATH=src python -m medchain --cli --scenario challenge_baseline
