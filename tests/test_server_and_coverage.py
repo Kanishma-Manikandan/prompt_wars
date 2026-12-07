@@ -32,7 +32,6 @@ from medchain.api.security import (
 from medchain.api.server import create_handler_class, create_server
 from medchain.api.state_store import NetworkStateStore
 from medchain.data import build_challenge_baseline
-from medchain.domain import ProposalStatus
 
 
 class _FakeSocket:
@@ -200,9 +199,11 @@ class ServerAndCoverageTests(unittest.TestCase):
         self.assertEqual(status, 200)
 
         # Expired token fails verification
-        with patch("medchain.api.auth.time.time", return_value=10**12):
-            with self.assertRaises(AuthenticationError):
-                verify_session_token(tok, secret)
+        with (
+            patch("medchain.api.auth.time.time", return_value=10**12),
+            self.assertRaises(AuthenticationError),
+        ):
+            verify_session_token(tok, secret)
 
         # Invalid Origin header
         with self.assertRaises(AuthorizationError):
