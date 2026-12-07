@@ -95,6 +95,7 @@ class ServerAndCoverageTests(unittest.TestCase):
 
     def test_vercel_entrypoint_serves_dashboard_and_health(self) -> None:
         import importlib.util
+        from wsgiref.util import setup_testing_defaults
 
         entry = Path(__file__).resolve().parent.parent / "api" / "index.py"
         spec = importlib.util.spec_from_file_location("vercel_index", entry)
@@ -102,39 +103,53 @@ class ServerAndCoverageTests(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
 
-        sock = _FakeSocket(b"GET / HTTP/1.1\r\nHost: vercel.app\r\n\r\n")
-        module.handler(sock, ("127.0.0.1", 50010), MagicMock())
-        raw = sock._wfile.getvalue().decode("utf-8")
-        self.assertIn("200 OK", raw)
-        self.assertIn("MedChain AI", raw)
+        def call_wsgi(
+            method: str, path_info: str, query: str = "", body: bytes = b""
+        ) -> tuple[str, bytes]:
+            env: dict[str, object] = {}
+            setup_testing_defaults(env)
+            env["REQUEST_METHOD"] = method
+            env["PATH_INFO"] = path_info
+            env["QUERY_STRING"] = query
+            env["HTTP_HOST"] = "vercel.app"
+            if body:
+                env["CONTENT_TYPE"] = "application/json"
+                env["CONTENT_LENGTH"] = str(len(body))
+                env["wsgi.input"] = io.BytesIO(body)
+            captured: list[str] = []
 
-        # Verify Vercel rewrite query parameter restoration
-        rw_sock = _FakeSocket(
-            b"GET /api/index?__path=/api/analyze&scenario=metro_network HTTP/1.1\r\n"
-            b"Host: vercel.app\r\n\r\n"
-        )
-        module.handler(rw_sock, ("127.0.0.1", 50011), MagicMock())
-        rw_raw = rw_sock._wfile.getvalue().decode("utf-8")
-        self.assertIn("200 OK", rw_raw)
-        self.assertIn("metro_network", rw_raw)
+            def start_resp(status: str, headers: list[tuple[str, str]]) -> None:
+                captured.append(status)
 
-        # Verify Vercel POST body handling + invalid Content-Length
-        post_body = b'{"scenario_id":"challenge_baseline"}'
-        p_sock = _FakeSocket(
-            b"POST /api/index?__path=/api/analyze HTTP/1.1\r\nHost: vercel.app\r\n"
-            b"Content-Type: application/json\r\n"
-            + f"Content-Length: {len(post_body)}\r\n\r\n".encode("ascii")
-            + post_body
-        )
-        module.handler(p_sock, ("127.0.0.1", 50012), MagicMock())
-        self.assertIn("200 OK", p_sock._wfile.getvalue().decode("utf-8"))
+            chunks = b"".join(module.app(env, start_resp))
+            return captured[0], chunks
 
-        bad_p_sock = _FakeSocket(
-            b"POST /api/index?__path=/api/analyze HTTP/1.1\r\nHost: vercel.app\r\n"
-            b"Content-Length: bad\r\n\r\n"
+        st1, b1 = call_wsgi("GET", "/")
+        self.assertEqual(st1, "200 OK")
+        self.assertIn(b"MedChain AI", b1)
+
+        st2, b2 = call_wsgi(
+            "GET", "/api/index", "__path=/api/analyze&scenario=metro_network"
         )
-        module.handler(bad_p_sock, ("127.0.0.1", 50013), MagicMock())
-        self.assertIn("400 Bad Request", bad_p_sock._wfile.getvalue().decode("utf-8"))
+        self.assertEqual(st2, "200 OK")
+        self.assertIn(b"metro_network", b2)
+
+        st3, _ = call_wsgi(
+            "POST",
+            "/api/index",
+            "__path=/api/analyze",
+            b'{"scenario_id":"challenge_baseline"}',
+        )
+        self.assertEqual(st3, "200 OK")
+
+        bad_env: dict[str, object] = {}
+        setup_testing_defaults(bad_env)
+        bad_env["REQUEST_METHOD"] = "POST"
+        bad_env["PATH_INFO"] = "/api/analyze"
+        bad_env["CONTENT_LENGTH"] = "bad"
+        statuses: list[str] = []
+        module.app(bad_env, lambda s, h: statuses.append(s))
+        self.assertEqual(statuses[0], "400 Bad Request")
 
     def test_create_server_uses_mocked_http_server_and_prints_demo_creds(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
