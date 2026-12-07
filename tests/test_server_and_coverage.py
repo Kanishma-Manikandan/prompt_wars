@@ -108,6 +108,34 @@ class ServerAndCoverageTests(unittest.TestCase):
         self.assertIn("200 OK", raw)
         self.assertIn("MedChain AI", raw)
 
+        # Verify Vercel rewrite query parameter restoration
+        rw_sock = _FakeSocket(
+            b"GET /api/index?__path=/api/analyze&scenario=metro_network HTTP/1.1\r\n"
+            b"Host: vercel.app\r\n\r\n"
+        )
+        module.handler(rw_sock, ("127.0.0.1", 50011), MagicMock())
+        rw_raw = rw_sock._wfile.getvalue().decode("utf-8")
+        self.assertIn("200 OK", rw_raw)
+        self.assertIn("metro_network", rw_raw)
+
+        # Verify Vercel POST body handling + invalid Content-Length
+        post_body = b'{"scenario_id":"challenge_baseline"}'
+        p_sock = _FakeSocket(
+            b"POST /api/index?__path=/api/analyze HTTP/1.1\r\nHost: vercel.app\r\n"
+            b"Content-Type: application/json\r\n"
+            + f"Content-Length: {len(post_body)}\r\n\r\n".encode("ascii")
+            + post_body
+        )
+        module.handler(p_sock, ("127.0.0.1", 50012), MagicMock())
+        self.assertIn("200 OK", p_sock._wfile.getvalue().decode("utf-8"))
+
+        bad_p_sock = _FakeSocket(
+            b"POST /api/index?__path=/api/analyze HTTP/1.1\r\nHost: vercel.app\r\n"
+            b"Content-Length: bad\r\n\r\n"
+        )
+        module.handler(bad_p_sock, ("127.0.0.1", 50013), MagicMock())
+        self.assertIn("400 Bad Request", bad_p_sock._wfile.getvalue().decode("utf-8"))
+
     def test_create_server_uses_mocked_http_server_and_prints_demo_creds(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "s.json"
