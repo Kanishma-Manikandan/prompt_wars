@@ -15,8 +15,14 @@ keywords = ["healthcare", "supply-chain", "predictive-analytics", "medicine-inve
 [project.scripts]
 medchain = "medchain.__main__:main"
 
+[tool.setuptools]
+include-package-data = true
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+medchain = ["web/*.html", "web/*.css", "web/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
