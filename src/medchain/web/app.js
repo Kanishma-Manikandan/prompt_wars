@@ -3,7 +3,8 @@
  */
 
 import {
-  createOperatorSession,
+  authenticateOperator,
+  createViewerSession,
   postAnalysis,
   postProposalAction,
   postResetProposals,
@@ -24,11 +25,15 @@ const state = {
   customPayload: null,
   stockoutFilter: "all",
   sessionToken: "",
+  operatorRole: "viewer",
 };
 
 const els = {
   scenarioSelect: document.getElementById("scenario-select"),
-  roleSelect: document.getElementById("role-select"),
+  operatorIdInput: document.getElementById("operator-id-input"),
+  operatorCredInput: document.getElementById("operator-cred-input"),
+  operatorSigninBtn: document.getElementById("operator-signin-btn"),
+  operatorRoleStatus: document.getElementById("operator-role-status"),
   scenarioDesc: document.getElementById("scenario-desc"),
   exportReportBtn: document.getElementById("export-report-btn"),
   contrastToggle: document.getElementById("contrast-toggle"),
@@ -99,10 +104,28 @@ function updateSliderLabels() {
   els.safetyDays.setAttribute("aria-valuetext", `${safetyText} safety stock buffer`);
 }
 
-async function refreshSession() {
-  const role = els.roleSelect.value;
-  const session = await createOperatorSession(role, `${role}-operator`);
+async function initViewerSession() {
+  const session = await createViewerSession();
   state.sessionToken = session.token;
+  state.operatorRole = session.role;
+  els.operatorRoleStatus.textContent = `Role: ${session.role} (read-only)`;
+}
+
+async function handleSignIn() {
+  showError("");
+  try {
+    const session = await authenticateOperator(
+      els.operatorIdInput.value,
+      els.operatorCredInput.value,
+    );
+    state.sessionToken = session.token;
+    state.operatorRole = session.role;
+    els.operatorCredInput.value = "";
+    els.operatorRoleStatus.textContent = `Signed in: ${session.operator_id} (${session.role})`;
+    announce(`Authenticated as ${session.operator_id} with role ${session.role}.`);
+  } catch (err) {
+    showError(err.message);
+  }
 }
 
 async function runAnalysis() {
@@ -124,7 +147,7 @@ async function runAnalysis() {
 async function handleProposalAction(proposalId, status) {
   showError("");
   try {
-    if (!state.sessionToken) await refreshSession();
+    if (!state.sessionToken) await initViewerSession();
     await postProposalAction(
       state.sessionToken,
       state.report.scenario_key,
@@ -217,10 +240,7 @@ function initEvents() {
     state.isCustom = false;
     runAnalysis();
   });
-  els.roleSelect.addEventListener("change", async () => {
-    await refreshSession();
-    announce(`Operator role switched to ${els.roleSelect.value}.`);
-  });
+  els.operatorSigninBtn.addEventListener("click", handleSignIn);
 
   for (const slider of [els.demandMult, els.leadMult, els.maxDist, els.safetyDays]) {
     slider.addEventListener("input", updateSliderLabels);
@@ -252,7 +272,7 @@ function initEvents() {
   els.resetProposalsBtn.addEventListener("click", async () => {
     showError("");
     try {
-      if (!state.sessionToken) await refreshSession();
+      if (!state.sessionToken) await initViewerSession();
       await postResetProposals(state.sessionToken);
       announce("All transfer proposal authorizations reset to pending.");
       await runAnalysis();
@@ -282,7 +302,7 @@ async function boot() {
   initThemeToggle();
   initEvents();
   updateSliderLabels();
-  await refreshSession();
+  await initViewerSession();
   await runAnalysis();
 }
 

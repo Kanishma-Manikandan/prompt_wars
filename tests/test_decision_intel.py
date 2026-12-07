@@ -2,12 +2,24 @@
 
 from __future__ import annotations
 
+import io
+import json
 import os
 import unittest
+from unittest.mock import patch
 
-from medchain.data import build_challenge_baseline
+from medchain.config import SupplyChainConfig
+from medchain.data import build_challenge_baseline, build_metro_network
 from medchain.engine.decision_intel import generate_executive_briefing
 from medchain.engine.pipeline import analyze_supply_network
+
+
+class _FakeHttpResponse(io.BytesIO):
+    def __enter__(self) -> _FakeHttpResponse:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
 
 
 class DecisionIntelTests(unittest.TestCase):
@@ -27,13 +39,41 @@ class DecisionIntelTests(unittest.TestCase):
         self.assertIn("transfer", insight.recommended_action.lower())
         self.assertIn("extends", insight.quantified_impact.lower())
 
-    def test_offline_executive_briefing_without_api_key(self) -> None:
+    def test_no_donor_in_range_recommends_emergency_procurement_and_expiry_alert(self) -> None:
+        # Strict 5 km limit prevents all inter-facility transfers so fallback triggers.
+        report = analyze_supply_network(
+            build_metro_network(),
+            SupplyChainConfig(max_transfer_distance_km=5.0),
+        )
+        self.assertEqual(len(report.transfer_proposals), 0)
+        actions = " ".join(ins.recommended_action for ins in report.decision_insights)
+        self.assertIn("Issue purchase order", actions)
+        titles = " ".join(ins.title for ins in report.decision_insights)
+        self.assertIn("Expiry Wastage Alert", titles)
+
+    def test_offline_and_gemini_executive_briefing_paths(self) -> None:
         previous = os.environ.pop("GEMINI_API_KEY", None)
         try:
             report = analyze_supply_network(build_challenge_baseline())
-            briefing = generate_executive_briefing(report.summary, report.decision_insights)
-            self.assertIn("Network Summary:", briefing)
+            offline = generate_executive_briefing(report.summary, report.decision_insights)
+            self.assertIn("Network Summary:", offline)
+
+            os.environ["GEMINI_API_KEY"] = "fake-test-key-for-mocked-endpoint"
+            mock_payload = json.dumps(
+                {"candidates": [{"content": {"parts": [{"text": "Mocked briefing."}]}}]}
+            ).encode("utf-8")
+            with patch(
+                "urllib.request.urlopen",
+                return_value=_FakeHttpResponse(mock_payload),
+            ):
+                online = generate_executive_briefing(report.summary, report.decision_insights)
+                self.assertEqual(online, "Mocked briefing.")
+
+            with patch("urllib.request.urlopen", side_effect=TimeoutError("timeout")):
+                fallback = generate_executive_briefing(report.summary, report.decision_insights)
+                self.assertIn("Network Summary:", fallback)
         finally:
+            os.environ.pop("GEMINI_API_KEY", None)
             if previous is not None:
                 os.environ["GEMINI_API_KEY"] = previous
 

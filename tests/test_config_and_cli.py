@@ -20,16 +20,32 @@ class ConfigAndCliTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             SupplyChainConfig(critical_stockout_days=12.0, high_stockout_days=8.0)
         with self.assertRaises(ValueError):
+            SupplyChainConfig(moderate_stockout_days=5.0)
+        with self.assertRaises(ValueError):
+            SupplyChainConfig(expiry_warning_days=0)
+        with self.assertRaises(ValueError):
             SupplyChainConfig(safety_stock_days=20.0, target_coverage_days=10.0)
+        with self.assertRaises(ValueError):
+            SupplyChainConfig(max_transfer_distance_km=0.0)
         with self.assertRaises(ValueError):
             SupplyChainConfig(demand_multiplier=0.0)
 
-    def test_cli_json_and_invalid_scenario_exit_codes(self) -> None:
-        stdout = io.StringIO()
-        with contextlib.redirect_stdout(stdout):
+    def test_cli_text_json_multiplier_and_invalid_scenario_exit_codes(self) -> None:
+        text_out = io.StringIO()
+        with contextlib.redirect_stdout(text_out):
+            text_code = main(
+                ["--cli", "--scenario", "metro_network", "--demand-multiplier", "1.5"]
+            )
+        self.assertEqual(text_code, 0)
+        rendered = text_out.getvalue()
+        self.assertIn("[1] Predictive Stockout Alerts:", rendered)
+        self.assertIn("[5] AI Decision Intelligence:", rendered)
+
+        json_out = io.StringIO()
+        with contextlib.redirect_stdout(json_out):
             code = main(["--cli", "--json", "--scenario", "challenge_baseline"])
         self.assertEqual(code, 0)
-        parsed = json.loads(stdout.getvalue())
+        parsed = json.loads(json_out.getvalue())
         self.assertEqual(parsed["scenario"]["scenario_id"], "challenge_baseline")
         self.assertIn("transfer_proposals", parsed)
 

@@ -167,12 +167,16 @@ h2 {
 
 select,
 textarea,
+input[type="text"],
+input[type="password"],
 input[type="range"] {
   font: inherit;
 }
 
 select,
-textarea {
+textarea,
+input[type="text"],
+input[type="password"] {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);

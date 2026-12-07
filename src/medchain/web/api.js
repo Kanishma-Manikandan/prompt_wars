@@ -1,16 +1,29 @@
 /**
- * MedChain AI API client & signed operator session helper.
+ * MedChain AI API client & verified operator session helper.
  */
 
-export async function createOperatorSession(role = "pharmacist", operatorId = "duty-pharmacist") {
+export async function createViewerSession() {
   const resp = await fetch("/api/auth/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ operator_id: operatorId, role }),
+    body: JSON.stringify({ mode: "viewer" }),
   });
   const data = await resp.json();
   if (!resp.ok) {
-    throw new Error(data.error || "Unable to authenticate operator session.");
+    throw new Error(data.error || "Unable to initialize viewer session.");
+  }
+  return data;
+}
+
+export async function authenticateOperator(operatorId, credential) {
+  const resp = await fetch("/api/auth/session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ operator_id: operatorId, credential }),
+  });
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data.error || "Invalid operator credentials.");
   }
   return data;
 }

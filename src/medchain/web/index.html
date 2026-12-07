@@ -25,12 +25,16 @@
           <option value="challenge_baseline">Challenge Baseline (Facilities A, B, C)</option>
           <option value="metro_network">Metro Regional Healthcare Network</option>
         </select>
-        <label class="control-label" for="role-select">Operator Role</label>
-        <select id="role-select" aria-label="Operator authorization role">
-          <option value="pharmacist">Pharmacist (Approve/Execute)</option>
-          <option value="supply_director">Supply Director (Full Control)</option>
-          <option value="viewer">Viewer (Read-Only)</option>
-        </select>
+        <label class="control-label" for="operator-id-input">Operator ID</label>
+        <input id="operator-id-input" type="text" placeholder="pharm-demo" autocomplete="username">
+        <label class="control-label" for="operator-cred-input">Credential</label>
+        <input id="operator-cred-input" type="password" placeholder="Operator key" autocomplete="current-password">
+        <button id="operator-signin-btn" type="button" class="btn btn-primary">
+          Sign In
+        </button>
+        <span id="operator-role-status" class="control-label" aria-live="polite">
+          Role: viewer (read-only)
+        </span>
         <button id="export-report-btn" type="button" class="btn btn-secondary">
           Export Report JSON
         </button>
